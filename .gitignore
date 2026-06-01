@@ -1,4 +1,20 @@
+# Environnements virtuels Python
 venv/
-__pycache__/
-*.pyc
+env/
+.venv/
+
+# Variables d'environnement sensibles
 .env
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Cache Alembic
+alembic/__pycache__/
+alembic/versions/__pycache__/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
