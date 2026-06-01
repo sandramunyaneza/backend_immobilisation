@@ -6,6 +6,7 @@ from app.api.dependencies import get_current_user, require_permission
 from app.core.database import get_db
 from app.models.auth import Utilisateur
 from app.schemas.auth_schemas import (
+    DemandeReinitialisationResponse,
     PermissionCreate,
     PermissionResponse,
     PermissionUpdate,
@@ -16,6 +17,8 @@ from app.schemas.auth_schemas import (
     UtilisateurResponse,
     UtilisateurUpdate,
 )
+from app.models.password_reset import DemandeReinitialisationMdp
+from app.services.password_reset_service import password_reset_service
 from app.services.audit_service import log_activity
 from app.services.auth_service import (
     permission_service,
@@ -75,6 +78,37 @@ def update_utilisateur(
 ):
     user = utilisateur_service.get_or_404(db, id_user)
     return utilisateur_service.update_user(db, user, payload.model_dump(exclude_unset=True))
+
+
+@router.get(
+    "/demandes-reinitialisation-mdp",
+    response_model=list[DemandeReinitialisationResponse],
+)
+def list_demandes_reinitialisation_mdp(
+    db: Session = Depends(get_db),
+    _: Utilisateur = Depends(require_permission("CREER_UTILISATEUR")),
+):
+    return (
+        db.query(DemandeReinitialisationMdp)
+        .filter(DemandeReinitialisationMdp.statut == "EN_ATTENTE")
+        .order_by(DemandeReinitialisationMdp.created_at.desc())
+        .all()
+    )
+
+
+@router.post(
+    "/demandes-reinitialisation-mdp/{id_demande}/traiter",
+    response_model=DemandeReinitialisationResponse,
+)
+def traiter_demande_reinitialisation_mdp(
+    id_demande: int,
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(require_permission("CREER_UTILISATEUR")),
+):
+    """Génère un mot de passe temporaire et l'envoie à l'utilisateur (e-mail si SMTP configuré)."""
+    return password_reset_service.approve_request(
+        db, id_demande, current_user.id_user
+    )
 
 
 @router.patch("/utilisateurs/{id_user}/desactiver", response_model=UtilisateurResponse)

@@ -89,7 +89,8 @@ class Alerte(Base):
     __table_args__ = (
         CheckConstraint(
             "type_alerte IN ('FIN_VIE', 'PANNE_CRITIQUE', 'STOCK_FAIBLE', "
-            "'MAINTENANCE_PROCHE')",
+            "'MAINTENANCE_PROCHE', 'AMORTISSEMENT_A_ENREGISTRER', "
+            "'BIEN_TOTALEMENT_AMORTI', 'REINITIALISATION_MDP')",
             name="ck_alertes_type",
         ),
         CheckConstraint(
@@ -105,8 +106,10 @@ class Alerte(Base):
         nullable=True,
     )
     id_piece = Column(Integer, ForeignKey("pieces_rechange.id_piece"), nullable=True)
+    id_user = Column(Integer, ForeignKey("utilisateurs.id_user"), nullable=True)
     message = Column(Text, nullable=False)
     type_alerte = Column(String(100), nullable=False)
+    exercice = Column(Integer, nullable=True)
     statut = Column(
         String(50),
         default=StatutAlerte.NON_LUE.value,

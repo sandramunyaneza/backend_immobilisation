@@ -6,6 +6,7 @@ from app.api.dependencies import get_current_user, require_permission
 from app.core.database import get_db
 from app.models.auth import Utilisateur
 from app.schemas.system_schemas import (
+    AlerteResponse,
     DashboardStats,
     DecisionCreate,
     DecisionResponse,
@@ -14,6 +15,7 @@ from app.schemas.system_schemas import (
     RapportCreate,
     RapportResponse,
 )
+from app.services.alerte_service import alerte_service
 from app.services.audit_service import audit_service, log_activity
 from app.services.system_service import (
     dashboard_service,
@@ -104,3 +106,13 @@ def dashboard_stats(
     _: Utilisateur = Depends(get_current_user),
 ):
     return dashboard_service.get_stats(db)
+
+
+@router.get("/alertes", response_model=list[AlerteResponse])
+def list_alertes(
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(get_current_user),
+):
+    alerte_service.sync_amortissement_alerts(db)
+    role_name = current_user.role.nom_role if current_user.role else None
+    return alerte_service.list_for_role(db, role_name)
