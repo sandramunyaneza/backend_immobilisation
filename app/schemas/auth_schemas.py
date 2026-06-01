@@ -89,3 +89,25 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     utilisateur: UtilisateurResponse
     role: RoleResponse
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+
+
+class ResetPasswordWithTokenRequest(BaseModel):
+    token: str
+    nouveau_mot_de_passe: str = Field(min_length=6)
+
+
+class DemandeReinitialisationResponse(ORMBase):
+    id_demande: int
+    id_user: int
+    email: str
+    statut: str
+    created_at: datetime
+    traite_at: datetime | None = None

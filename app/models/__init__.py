@@ -2,6 +2,7 @@
 Import central de tous les modèles pour Alembic et l'application.
 """
 from app.models.auth import Permission, Role, Utilisateur, role_permissions
+from app.models.password_reset import DemandeReinitialisationMdp
 from app.models.immobilisation import (
     CategorieImmobilisation,
     Immobilisation,
@@ -19,6 +20,7 @@ __all__ = [
     "Role",
     "Permission",
     "Utilisateur",
+    "DemandeReinitialisationMdp",
     "CategorieImmobilisation",
     "Immobilisation",
     "Vehicule",

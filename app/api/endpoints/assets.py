@@ -1,10 +1,11 @@
 """Endpoints immobilisations, catégories et amortissements."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, require_permission
 from app.core.database import get_db
 from app.models.auth import Utilisateur
+from app.models.immobilisation import Immobilisation
 from app.schemas.asset_schemas import (
     AmortissementCreate,
     AmortissementResponse,
@@ -39,6 +40,26 @@ def create_categorie(
     _: Utilisateur = Depends(require_permission("AJOUTER_IMMOBILISATION")),
 ):
     return categorie_immobilisation_service.create(db, payload.model_dump())
+
+
+@router.delete("/categories-immobilisations/{id_categorie}", status_code=204)
+def delete_categorie(
+    id_categorie: int,
+    db: Session = Depends(get_db),
+    _: Utilisateur = Depends(require_permission("AJOUTER_IMMOBILISATION")),
+):
+    obj = categorie_immobilisation_service.get_or_404(db, id_categorie)
+    linked = (
+        db.query(Immobilisation)
+        .filter(Immobilisation.id_categorie == id_categorie)
+        .count()
+    )
+    if linked > 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Impossible de supprimer cette catégorie car elle contient des immobilisations.",
+        )
+    categorie_immobilisation_service.delete(db, obj)
 
 
 @router.get("/immobilisations", response_model=list[ImmobilisationResponse])
@@ -132,7 +153,69 @@ def create_amortissement(
     db: Session = Depends(get_db),
     current_user: Utilisateur = Depends(require_permission("CALCULER_AMORTISSEMENT")),
 ):
-    data = payload.model_dump()
+    from app.models.amortissement import Amortissement
+    from app.models.systeme import Alerte
+    from app.core.enums import StatutAlerte, TypeAlerte
+    from app.services.amortissement_rules import compute_official_lineaire
+
+    existing = (
+        db.query(Amortissement)
+        .filter(
+            Amortissement.id_immobilisation == payload.id_immobilisation,
+            Amortissement.exercice == payload.exercice,
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Un amortissement existe déjà pour cette immobilisation et cet exercice.",
+        )
+
+    immo = immobilisation_service.get_or_404(db, payload.id_immobilisation)
+    prev_list = (
+        db.query(Amortissement)
+        .filter(
+            Amortissement.id_immobilisation == payload.id_immobilisation,
+            Amortissement.exercice < payload.exercice,
+        )
+        .order_by(Amortissement.exercice.desc())
+        .all()
+    )
+    cumul_precedent = float(prev_list[0].cumul) if prev_list else 0.0
+
+    if payload.methode == "LINEAIRE":
+        calc = compute_official_lineaire(immo, int(payload.exercice), cumul_precedent)
+        data = payload.model_dump()
+        data["montant_annuel"] = calc["montant_annuel"]
+        data["cumul"] = calc["cumul"]
+        data["valeur_nette"] = calc["valeur_nette"]
+        data["taux"] = calc["taux"]
+    else:
+        data = payload.model_dump()
+
     if not data.get("id_comptable"):
         data["id_comptable"] = current_user.id_user
-    return amortissement_service.create(db, data)
+
+    created = amortissement_service.create(db, data)
+
+    open_alerts = (
+        db.query(Alerte)
+        .filter(
+            Alerte.id_immobilisation == payload.id_immobilisation,
+            Alerte.statut != StatutAlerte.TRAITEE.value,
+            Alerte.type_alerte.in_(
+                [
+                    TypeAlerte.AMORTISSEMENT_A_ENREGISTRER.value,
+                ]
+            ),
+        )
+        .all()
+    )
+    for alert in open_alerts:
+        if alert.exercice is None or int(alert.exercice) == int(payload.exercice):
+            alert.statut = StatutAlerte.TRAITEE.value
+
+    db.commit()
+    db.refresh(created)
+    return created

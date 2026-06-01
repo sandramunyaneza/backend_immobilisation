@@ -66,6 +66,18 @@ class JournalActiviteResponse(ORMBase):
     date_action: datetime
 
 
+class AlerteResponse(ORMBase):
+    id_alerte: int
+    id_immobilisation: int | None = None
+    id_piece: int | None = None
+    id_user: int | None = None
+    message: str
+    type_alerte: str
+    statut: str
+    exercice: int | None = None
+    date_emission: datetime
+
+
 class DashboardStats(BaseModel):
     total_immobilisations: int
     immobilisations_actives: int
